@@ -76,8 +76,11 @@
 		display: flex;
 	}
 
-	:global(.message.outgoing) .actions {
+	.actions {
 		display: flex;
+	}
+
+	:global(.message.outgoing) .actions {
 		justify-content: right;
 	}
 </style>
@@ -92,7 +95,7 @@
 	</div>
 	{#if showBulkDownloadAction}
 		<div class="actions">
-			<Button width="80px" img={uploadRecordType === FileUploadRecordType.P2P ? 'img/check.svg' : 'img/download.svg'} text={uploadRecordType === FileUploadRecordType.P2P ? 'Accept all' : 'Download all'} onClick={onAcceptAll} />
+			<Button img={uploadRecordType === FileUploadRecordType.P2P ? 'img/check.svg' : 'img/download.svg'} text={uploadRecordType === FileUploadRecordType.P2P ? 'Accept all' : 'Download all'} onClick={onAcceptAll} />
 		</div>
 	{/if}
 </div>

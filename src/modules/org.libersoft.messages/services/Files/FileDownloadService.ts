@@ -27,15 +27,16 @@ export interface IDownloadErrorEvent {
 /** Refuse absurd chunk sizes announced by the server before allocating anything. */
 const MAX_CHUNK_SIZE = 8 * 1024 * 1024;
 
-/* Whether a chunk without a checksum, or a transfer without a whole-file digest, is accepted.
+/* Whether a transfer without a whole-file digest is accepted.
  *
- * Now enforced. Leaving it optional meant a peer could skip verification entirely by sending
- * `checksum: ''`, which made the integrity work advisory rather than binding. Every sender in this
- * codebase has computed per-chunk SHA-256 since that work landed; the cost of enforcing is that
- * files from senders older than that are refused rather than accepted unverified.
+ * Enforced, and it is the binding check: the receiver hashes every chunk itself and folds those
+ * hashes into a digest that has to equal the one the sender published at `upload_commit`. Nothing a
+ * peer leaves off the wire can skip that, so verification cannot be opted out of. The cost is that
+ * files from senders older than the digest work are refused rather than accepted unverified.
  *
- * Structural verification (chunk id, offset, length, total size) applies either way. */
-export const REQUIRE_CHUNK_CHECKSUMS = true;
+ * Per-chunk checksums are a separate, weaker thing - see verifyChunk(). Structural verification
+ * (chunk id, offset, length, total size) applies either way. */
+export const REQUIRE_FILE_DIGEST = true;
 
 /** How long to wait for the sender's `upload_commit` before giving up on the digest. */
 const DIGEST_WAIT_MS = 30_000;
@@ -237,7 +238,7 @@ export class FileDownloadService extends EventEmitter {
 	private async verifyFileDigest(chunkHashes: string[], download: IFileDownload, refreshRecordFn?: RefreshRecordFn): Promise<void> {
 		const expectedFileDigest = await this.awaitPublishedDigest(download, refreshRecordFn);
 		if (!expectedFileDigest) {
-			if (REQUIRE_CHUNK_CHECKSUMS) throw new TransferIntegrityError('The sender published no file digest');
+			if (REQUIRE_FILE_DIGEST) throw new TransferIntegrityError('The sender published no file digest');
 			return;
 		}
 		const actual = await fileDigestFromChunkHashes(chunkHashes);
@@ -255,16 +256,19 @@ export class FileDownloadService extends EventEmitter {
 		const expectedLength = isLastChunk ? record.fileSize - offsetBytes : record.chunkSize;
 		const actualLength = chunk.data.byteLength ?? chunk.data.length;
 		if (actualLength !== expectedLength) throw new TransferIntegrityError(`Chunk length ${actualLength} does not match expected ${expectedLength}`);
+		/* Always the hash this side computed. It is what the whole-file digest is folded from, so the
+		 * transfer is bound to bytes this client has actually seen rather than to a number a peer sent
+		 * alongside them. */
 		const actual = await sha256Hex(chunk.data);
+		/* A per-chunk checksum only reaches the receiver on the P2P path, where the server relays the
+		 * sender's own chunk objects. A server-stored file is re-sliced out of the assembled file at
+		 * whatever offset is asked for and has never carried one, so demanding it refused every such
+		 * download on its first chunk with 'Chunk is missing its checksum'. Where there is one it still
+		 * has to match - it fails a corrupt transfer at the chunk instead of at the end - but what binds
+		 * either kind is the digest checked in verifyFileDigest(), which stays mandatory. */
 		const hasChecksum = typeof chunk.checksum === 'string' && chunk.checksum.length > 0;
-		if (!hasChecksum) {
-			/* Senders that predate per-chunk checksums send an empty string. */
-			if (REQUIRE_CHUNK_CHECKSUMS) throw new TransferIntegrityError('Chunk is missing its checksum');
-			console.warn('Accepting a chunk without a checksum from an outdated sender:', record.id);
-			return actual;
-		}
-		if (actual && actual !== chunk.checksum) throw new TransferIntegrityError('Chunk checksum mismatch');
-		return chunk.checksum;
+		if (hasChecksum && actual !== chunk.checksum) throw new TransferIntegrityError('Chunk checksum mismatch');
+		return actual;
 	}
 
 	async startDownload(download: IFileDownload): Promise<void> {

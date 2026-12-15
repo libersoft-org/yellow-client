@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import path from 'node:path';
@@ -9,18 +9,22 @@ import path from 'node:path';
  * CI silently runs nothing at all. */
 
 const alias = {
-	'@/org.libersoft.messages': path.resolve(__dirname, './src/modules/org.libersoft.messages'),
-	'@/org.libersoft.contacts': path.resolve(__dirname, './src/modules/org.libersoft.contacts'),
-	'@/org.libersoft.wallet': path.resolve(__dirname, './src/modules/org.libersoft.wallet'),
-	'@/org.libersoft.dating': path.resolve(__dirname, './src/modules/org.libersoft.dating'),
-	'@/org.libersoft.iframes': path.resolve(__dirname, './src/modules/org.libersoft.iframes'),
-	'@/bridge/core-bridge': path.resolve(__dirname, './src/modules/org.libersoft.messages/scripts/core-bridge-builtin.ts'),
-	'@': path.resolve(__dirname, 'src'),
+	'@/org.libersoft.messages': path.resolve(import.meta.dirname, './src/modules/org.libersoft.messages'),
+	'@/org.libersoft.contacts': path.resolve(import.meta.dirname, './src/modules/org.libersoft.contacts'),
+	'@/org.libersoft.wallet': path.resolve(import.meta.dirname, './src/modules/org.libersoft.wallet'),
+	'@/org.libersoft.dating': path.resolve(import.meta.dirname, './src/modules/org.libersoft.dating'),
+	'@/org.libersoft.iframes': path.resolve(import.meta.dirname, './src/modules/org.libersoft.iframes'),
+	'@/bridge/core-bridge': path.resolve(import.meta.dirname, './src/modules/org.libersoft.messages/scripts/core-bridge-builtin.ts'),
+	'@': path.resolve(import.meta.dirname, 'src'),
 	// Add explicit resolution for the problematic package
-	'svelte-intersection-observer': path.resolve(__dirname, './node_modules/svelte-intersection-observer/src/index.js'),
+	'svelte-intersection-observer': path.resolve(import.meta.dirname, './node_modules/svelte-intersection-observer/src/index.js'),
 	// Map lodash-es to regular lodash for better compatibility
 	'lodash-es': 'lodash',
 };
+
+/* svelte.config.js is gone with SvelteKit 3 (its options live in vite.config.js now), so the
+ * preprocessor it used to hand to svelte() is passed explicitly. */
+const svelteOptions = { configFile: false as const, preprocess: vitePreprocess({ script: true }) };
 
 const define = {
 	__BUILD_DATE__: null,
@@ -33,7 +37,7 @@ export default defineConfig({
 		projects: [
 			{
 				/* Needed so unit tests can render .svelte components (e.g. the message renderer). */
-				plugins: [svelte()],
+				plugins: [svelte(svelteOptions)],
 				test: {
 					name: 'unit',
 					environment: 'jsdom',
@@ -64,10 +68,10 @@ export default defineConfig({
 			},
 			{
 				plugins: [
-					svelte(),
+					svelte(svelteOptions),
 					// The plugin will run tests for the stories defined in your Storybook config
 					// See options at: https://storybook.js.org/docs/writing-tests/test-addon#storybooktest
-					storybookTest({ configDir: path.join(__dirname, '.storybook') }),
+					storybookTest({ configDir: path.join(import.meta.dirname, '.storybook') }),
 				],
 				test: {
 					name: 'storybook',

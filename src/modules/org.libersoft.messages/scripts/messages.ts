@@ -1284,7 +1284,8 @@ export function saneHtml(content: string): DocumentFragment {
 	console.log('sane:');
 	console.log(sane);
 	*/
-	return sane;
+	/* DOMPurify 3.5 returns null when the input cannot be parsed at all - render nothing then. */
+	return sane ?? document.createDocumentFragment();
 }
 
 export function htmlEscape(str: string): string {

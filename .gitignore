@@ -19,6 +19,7 @@ vite.config.js.timestamp-*
 .aider*
 *storybook.log
 test-results
+.vitest-attachments/
 
 # Custom
 .local/*

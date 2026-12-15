@@ -7,7 +7,7 @@
 	import { section, setSection, settingsWindow, walletsWindow, rpcServersWindow, networksWindow, walletWelcomeWizardWindow } from '@/org.libersoft.wallet/scripts/ui';
 	import { networks, selectedNetwork } from 'libersoft-crypto/network';
 	import { rpcURL } from 'libersoft-crypto/provider';
-	import { shortenAddress } from '$lib/shortenAddress.ts';
+	import { shortenAddress } from '@/lib/shortenAddress.ts';
 	import Button from '@/core/components/Button/Button.svelte';
 	import Clickable from '@/core/components/Clickable/Clickable.svelte';
 	import Dropdown from '../components/Dropdown.svelte';

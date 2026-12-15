@@ -1,10 +1,12 @@
 import { sveltekit } from '@sveltejs/kit/vite';
+import adapter from '@sveltejs/adapter-static';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import devtoolsJson from 'vite-plugin-devtools-json';
 import { defineConfig } from 'vite';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
-import { sentrySvelteKit } from '@sentry/sveltekit';
+import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import 'dotenv/config';
 import dotenv from 'dotenv';
 
@@ -24,6 +26,15 @@ export function getGitBranch() {
 	}
 }
 
+/* Keeps the HTTPS dev/preview server on HTTP/1.1. With https configured Vite always serves HTTP/2
+ * (http2.createSecureServer with allowHTTP1), which kept failing in the browser with internal errors.
+ * Node's http2 server advertises h2 over ALPN only when no ALPNCallback is given, so answering ALPN
+ * here makes clients negotiate http/1.1, which the same server still handles through allowHTTP1.
+ * ALPNProtocols cannot be used for this - the http2 server overwrites it. */
+const http1OverTls = {
+	ALPNCallback: ({ protocols }) => (protocols.includes('http/1.1') ? 'http/1.1' : undefined),
+};
+
 export default defineConfig(({ command, mode }) => {
 	// Load environment variables from .env.local if it exists
 	dotenv.config({ path: '.env.local' });
@@ -33,11 +44,15 @@ export default defineConfig(({ command, mode }) => {
 
 	const isProductionBuild = command === 'build' && mode === 'production';
 
+	const isTauri = !!process.env['TAURI'];
+	const base = /** @type {'' | `/${string}`} */ (process.env['NODE_ENV'] === 'production' && !isTauri ? (process.env['VITE_CLIENT_PATH_BASE'] ?? '') : '');
+	const coreBridge = path.resolve(import.meta.dirname, 'src/modules/org.libersoft.messages/scripts', process.env['TAURI_SERVICE'] === 'true' ? 'core-bridge-mobile.ts' : 'core-bridge-builtin.ts');
+
 	return {
 		resolve: {
 			...(process.env['VITEST'] ? { conditions: ['browser'] } : {}),
 			alias: {
-				'@/bridge/core-bridge': process.env['TAURI_SERVICE'] === 'true' ? path.resolve(__dirname, './src/modules/org.libersoft.messages/scripts/core-bridge-mobile.ts') : path.resolve(__dirname, './src/modules/org.libersoft.messages/scripts/core-bridge-builtin.ts'),
+				'@/bridge/core-bridge': coreBridge,
 			},
 		},
 		css: {
@@ -52,17 +67,45 @@ export default defineConfig(({ command, mode }) => {
 			...(sentryEnabled
 				? [
 						sentrySvelteKit({
-							sourceMapsUploadOptions: {
-								org: 'yyy-2c',
-								project: 'yellow',
-							},
+							org: 'yyy-2c',
+							project: 'yellow',
 							telemetry: false,
 						}),
 					]
 				: []),
 			devtoolsJson(),
-			sveltekit(),
-			// svelteInspector configured in svelte.config.js
+			/* SvelteKit 3 no longer reads svelte.config.js (it refuses to start if the file exists).
+			 * Its options are passed here, no longer nested under `kit`, and anything SvelteKit does
+			 * not use itself (`inspector`) is forwarded to vite-plugin-svelte. */
+			sveltekit({
+				paths: {
+					base,
+					relative: false,
+				},
+				adapter: adapter({
+					pages: isTauri ? 'build-tauri' : 'build',
+					assets: isTauri ? 'build-tauri' : 'build',
+					fallback: isTauri ? 'src/404.html' : 'index.html',
+				}),
+				/* Deprecated in SvelteKit 3 in favour of subpath imports (https://svelte.dev/docs/kit/$lib),
+				 * but still what feeds these aliases to both Vite and the generated tsconfig. */
+				alias: {
+					'@/org.libersoft.messages/*': 'src/modules/org.libersoft.messages/*',
+					'@/org.libersoft.contacts/*': 'src/modules/org.libersoft.contacts/*',
+					'@/org.libersoft.wallet/*': 'src/modules/org.libersoft.wallet/*',
+					'@/org.libersoft.dating/*': 'src/modules/org.libersoft.dating/*',
+					'@/org.libersoft.iframes/*': 'src/modules/org.libersoft.iframes/*',
+					'@/bridge/core-bridge': coreBridge,
+					'@/*': 'src/*',
+				},
+				preprocess: vitePreprocess({ script: true }),
+				inspector: {
+					toggleKeyCombo: 'alt-x',
+					holdMode: true,
+					showToggleButton: 'active',
+					toggleButtonPos: 'top-right',
+				},
+			}),
 		],
 		define: {
 			__BUILD_DATE__: JSON.stringify(new Date().toISOString()),
@@ -87,15 +130,17 @@ export default defineConfig(({ command, mode }) => {
 		},
 		server: {
 			https: /** @type {any} */ (
-				fs.existsSync(path.resolve(__dirname, 'server.key'))
+				fs.existsSync(path.resolve(import.meta.dirname, 'server.key'))
 					? {
-							key: fs.readFileSync(path.resolve(__dirname, 'server.key')),
-							cert: fs.readFileSync(path.resolve(__dirname, 'server.crt')),
+							key: fs.readFileSync(path.resolve(import.meta.dirname, 'server.key')),
+							cert: fs.readFileSync(path.resolve(import.meta.dirname, 'server.crt')),
+							...http1OverTls,
 						}
-					: fs.existsSync(path.resolve(__dirname, 'certs/server.key'))
+					: fs.existsSync(path.resolve(import.meta.dirname, 'certs/server.key'))
 						? {
-								key: fs.readFileSync(path.resolve(__dirname, 'certs/server.key')),
-								cert: fs.readFileSync(path.resolve(__dirname, 'certs/server.crt')),
+								key: fs.readFileSync(path.resolve(import.meta.dirname, 'certs/server.key')),
+								cert: fs.readFileSync(path.resolve(import.meta.dirname, 'certs/server.crt')),
+								...http1OverTls,
 							}
 						: undefined
 			),

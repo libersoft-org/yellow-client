@@ -2,7 +2,7 @@ import type { DeepPartial } from '@/types.ts';
 import { type ICustomFile, type IFileDownload, type IFileUpload, FileUploadRecordType, FileUploadRole } from '@/org.libersoft.messages/services/Files/types.ts';
 import { makeFileDownload, makeFileUpload, makeFileUploadRecord } from '@/org.libersoft.messages/services/Files/utils.ts';
 import _merge from 'lodash/merge';
-import { defineMeta } from '@storybook/addon-svelte-csf';
+import { defineMeta } from '@storybook/sveltekit';
 //import FileView from '../FileView.svelte';
 import { fn } from 'storybook/test';
 

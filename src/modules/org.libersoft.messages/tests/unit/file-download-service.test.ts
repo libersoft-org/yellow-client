@@ -177,15 +177,53 @@ describe('FileDownloadService integrity checks', (): void => {
 		expect(finish).not.toHaveBeenCalled();
 	});
 
-	it('refuses a chunk with no checksum now that verification is mandatory', async (): Promise<void> => {
+	/* What a server-stored attachment actually looks like on the wire: the server keeps the assembled
+	 * file and re-slices it on demand, so it has no per-chunk checksum to hand back and sends an empty
+	 * one. Refusing that failed every such download on its first chunk. */
+	it('accepts chunks with no per-chunk checksum when the published digest matches', async (): Promise<void> => {
 		const record = makeRecord();
-		const store = makeStore();
-		const service = new FileDownloadService(store);
-		const pullChunk = vi.fn(async ({ offsetBytes }: any) => ({
-			chunk: { chunkId: offsetBytes / 4, uploadId: record.id, offsetBytes, checksum: '', data: new Uint8Array([1, 2, 3, 4]) },
-		}));
+		const service = new FileDownloadService(makeStore());
+		const chunks = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])];
+		record.metadata = { fileDigest: await fileDigestFromChunkHashes(await Promise.all(chunks.map(c => sha256Hex(c)))) } as any;
+		const pullChunk = vi.fn(async ({ offsetBytes }: any) => {
+			const chunkId = offsetBytes / 4;
+			return { chunk: { chunkId, uploadId: record.id, offsetBytes, checksum: '', data: chunks[chunkId]! } };
+		});
 		const finish = vi.fn();
 		await service.startDownloadSerial([record], pullChunk as any, finish, OWNER);
+		expect(finish).toHaveBeenCalledTimes(1);
+	});
+
+	/* Dropping the per-chunk requirement must not make verification optional: the hashes folded into
+	 * the digest are the ones this side computed, so corrupt bytes still fail even when the peer sends
+	 * no checksum at all to compare them against. */
+	it('still refuses unchecksummed chunks that do not fold into the published digest', async (): Promise<void> => {
+		const record = makeRecord();
+		const service = new FileDownloadService(makeStore());
+		const honest = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])];
+		record.metadata = { fileDigest: await fileDigestFromChunkHashes(await Promise.all(honest.map(c => sha256Hex(c)))) } as any;
+		const served = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([9, 9, 9, 9])];
+		const pullChunk = vi.fn(async ({ offsetBytes }: any) => {
+			const chunkId = offsetBytes / 4;
+			return { chunk: { chunkId, uploadId: record.id, offsetBytes, checksum: '', data: served[chunkId]! } };
+		});
+		const finish = vi.fn();
+		await expect(service.startDownloadSerial([record], pullChunk as any, finish, OWNER)).rejects.toThrow('does not match the digest');
+		expect(finish).not.toHaveBeenCalled();
+	});
+
+	/* A transfer with no digest at all is still refused - that is the check that cannot be skipped. */
+	it('refuses a transfer whose sender published no digest', async (): Promise<void> => {
+		const record = makeRecord();
+		const service = new FileDownloadService(makeStore());
+		service.digestWaitMs = 0;
+		const chunks = [new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8])];
+		const pullChunk = vi.fn(async ({ offsetBytes }: any) => {
+			const chunkId = offsetBytes / 4;
+			return { chunk: { chunkId, uploadId: record.id, offsetBytes, checksum: '', data: chunks[chunkId]! } };
+		});
+		const finish = vi.fn();
+		await expect(service.startDownloadSerial([record], pullChunk as any, finish, OWNER)).rejects.toThrow('published no file digest');
 		expect(finish).not.toHaveBeenCalled();
 	});
 

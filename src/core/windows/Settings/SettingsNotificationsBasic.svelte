@@ -7,7 +7,7 @@
 	import { deleteExampleNotifications, setNotificationsEnabled } from '@/core/scripts/notifications.ts';
 	import { selectedMonitorName, selectedNotificationsCorner, enableCustomNotifications, customNotificationsOn, notificationsSoundEnabled, notificationsSettingsAlert, notificationsEnabled, isRequestingNotificationsPermission } from '@/core/scripts/notifications_settings.ts';
 	import { deleteNotification, updateExampleNotification, exampleNotifications } from '@/core/scripts/notifications.ts';
-	import { skipFirst } from '$lib/skipfirst_store.ts';
+	import { skipFirst } from '@/lib/skipfirst_store.ts';
 	import Switch from '@/core/components/Switch/Switch.svelte';
 	import Select from '@/core/components/Select/Select.svelte';
 	import Option from '@/core/components/Select/SelectOption.svelte';
