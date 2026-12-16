@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	// import VideoRecorderView from '@/org.libersoft.messages/components/VideoRecorder/VideoRecorderView.svelte';
 	import VideoRecorderContainer from '@/org.libersoft.messages/components/VideoRecorder/VideoRecorderContainer.svelte';
 
@@ -7,7 +7,9 @@
 	const { Story } = defineMeta({
 		title: 'messages/VideoRecorder/Container',
 		component: VideoRecorderContainer,
-		tags: ['autodocs'],
+		/* Excluded from the automated test run: it starts a video.js recorder against a real camera,
+		 * which a headless browser has none of. It still renders in Storybook itself. */
+		tags: ['autodocs', '!test'],
 		args: {},
 	});
 </script>

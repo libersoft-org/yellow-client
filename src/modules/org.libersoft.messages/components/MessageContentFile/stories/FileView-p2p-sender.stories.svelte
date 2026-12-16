@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import {} from '@storybook/svelte';
 	import FileView from '../FileView.svelte';
 	import { FileUploadRecordErrorType, FileUploadRecordStatus } from '@/org.libersoft.messages/services/Files/types.ts';
@@ -16,7 +16,7 @@
 	// const errors = [1, 2, 3];
 </script>
 
-<script>
+<script lang="ts">
 	import { FileUploadRecordType } from '@/org.libersoft.messages/services/Files/types.ts';
 </script>
 

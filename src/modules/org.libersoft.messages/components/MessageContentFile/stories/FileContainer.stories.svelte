@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	// import FileView from '../FileView.svelte';
 	// import { FileUploadRecordErrorType, FileUploadRecordStatus, FileUploadRole } from '@/org.libersoft.messages/services/Files/types.ts';
 	// import FileViewStoriesUtils from '@/org.libersoft.messages/components/MessageContentFile/stories/fileView.storiesUtils.ts';
@@ -9,7 +9,10 @@
 	const { Story } = defineMeta({
 		title: 'messages/FileContainer',
 		component: FileContainer,
-		tags: ['autodocs'],
+		/* Excluded from the automated test run: the component loads its upload record over the
+		 * account's socket, which does not exist outside a running app. It still renders in
+		 * Storybook itself. */
+		tags: ['autodocs', '!test'],
 	});
 </script>
 
